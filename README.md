@@ -121,21 +121,3 @@ The CSV contains these columns:
 | `attachment_status` | `ATTACHED` if an active attachment exists, otherwise `DETACHED`. |
 | `attachment_states` | Raw attachment lifecycle states returned by OCI. |
 | `compute_instance_ocids` | Attached compute instance OCIDs, separated by semicolons. |
-
-## Creator Lookup
-
-OCI volume objects do not always carry creator information directly. The script
-uses this order:
-
-1. `Oracle-Tags.CreatedBy` or `Oracle-Tags.CreatedByUser`, when present
-2. OCI Audit `CreateVolume` or `CreateBootVolume` events near the volume creation time
-
-Audit lookup is limited by your tenancy Audit retention and by the
-`--audit-lookback-days` value, which defaults to `365`.
-
-## Notes
-
-- OCI volumes are regional resources, so run the script once per region.
-- The script only identifies whether a volume is attached or detached. It does
-  not determine whether an attached volume is idle.
-- CSV output is written as UTF-8 with BOM so it opens cleanly in Excel.
