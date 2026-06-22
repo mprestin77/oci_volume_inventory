@@ -16,13 +16,22 @@ The script reports:
 
 - Python 3
 - OCI Python SDK
-- OCI CLI-style config file, usually `~/.oci/config`
+- OCI CLI-style config file, usually `~/.oci/config`, or an OCI compute
+  instance configured for instance principal authentication
 
 Install the SDK:
 
 ```bash
 pip install oci
 ```
+
+## Authentication
+
+The script supports two authentication methods:
+
+- `api_key`: Uses an OCI config file and profile. This is the default.
+- `instance_principal`: Uses the instance principal of the OCI compute instance
+  where the script is running.
 
 ## OCI Permissions
 
@@ -43,6 +52,16 @@ Allow group <group-name> to inspect volumes in tenancy
 Allow group <group-name> to inspect boot-volumes in tenancy
 Allow group <group-name> to inspect volume-attachments in tenancy
 Allow group <group-name> to read audit-events in tenancy
+```
+
+For instance principal authentication, use a dynamic group:
+
+```text
+Allow dynamic-group <dynamic-group-name> to inspect compartments in tenancy
+Allow dynamic-group <dynamic-group-name> to inspect volumes in tenancy
+Allow dynamic-group <dynamic-group-name> to inspect boot-volumes in tenancy
+Allow dynamic-group <dynamic-group-name> to inspect volume-attachments in tenancy
+Allow dynamic-group <dynamic-group-name> to read audit-events in tenancy
 ```
 
 Adjust the scope from `tenancy` to a compartment if you only want to allow
@@ -99,6 +118,15 @@ Use a non-default OCI config file:
 python3 oci_volume_inventory.py \
   --region us-ashburn-1 \
   --config-file /path/to/config
+```
+
+Use instance principal authentication from an OCI compute instance:
+
+```bash
+python3 oci_volume_inventory.py \
+  --region us-ashburn-1 \
+  --auth instance_principal \
+  --output volumes.csv
 ```
 
 ## Output Columns

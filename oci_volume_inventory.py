@@ -6,6 +6,7 @@ compartments, including creator information from Audit when available.
 Example:
   python3 oci_volume_inventory.py --region us-ashburn-1 --output volumes.csv
   python3 oci_volume_inventory.py --region us-ashburn-1 --compartment-id ocid1.compartment.oc1..example
+  python3 oci_volume_inventory.py --region us-ashburn-1 --auth instance_principal
 """
 
 import argparse
@@ -43,6 +44,12 @@ def parse_args():
         help=f"OCI config profile. Default: {oci.config.DEFAULT_PROFILE}",
     )
     parser.add_argument(
+        "--auth",
+        choices=("api_key", "instance_principal"),
+        default="api_key",
+        help="Authentication method. Default: api_key.",
+    )
+    parser.add_argument(
         "--compartment-id",
         help=(
             "Root compartment OCID to scan, including all accessible active "
@@ -75,11 +82,35 @@ def safe_list_all(fn, *args, **kwargs):
         raise
 
 
+def load_config_and_signer(args):
+    if args.auth == "instance_principal":
+        signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
+        return {"region": args.region}, signer, signer.tenancy_id
+
+    config = oci.config.from_file(args.config_file, args.profile)
+    config["region"] = args.region
+    return config, None, config["tenancy"]
+
+
+def create_client(client_class, config, signer):
+    if signer:
+        return client_class(config, signer=signer)
+    return client_class(config)
+
+
+def get_root_compartment_name(identity_client, tenancy_id, root_compartment_id):
+    try:
+        if root_compartment_id == tenancy_id:
+            return identity_client.get_tenancy(tenancy_id).data.name
+        return identity_client.get_compartment(root_compartment_id).data.name
+    except ServiceError as exc:
+        if exc.status in (401, 403, 404):
+            return root_compartment_id
+        raise
+
+
 def get_accessible_compartment_scope(identity_client, tenancy_id, root_compartment_id):
-    if root_compartment_id == tenancy_id:
-        root_name = identity_client.get_tenancy(tenancy_id).data.name
-    else:
-        root_name = identity_client.get_compartment(root_compartment_id).data.name
+    root_name = get_root_compartment_name(identity_client, tenancy_id, root_compartment_id)
 
     child_compartments = list_all(
         identity_client.list_compartments,
@@ -312,16 +343,13 @@ def write_csv(output_path, fieldnames, rows):
 def main():
     args = parse_args()
     output_path = args.output or f"oci_volume_inventory_{args.region}.csv"
-    config = oci.config.from_file(args.config_file, args.profile)
-    config["region"] = args.region
-
-    tenancy_id = config["tenancy"]
+    config, signer, tenancy_id = load_config_and_signer(args)
     root_compartment_id = args.compartment_id or tenancy_id
 
-    identity_client = oci.identity.IdentityClient(config)
-    blockstorage_client = oci.core.BlockstorageClient(config)
-    compute_client = oci.core.ComputeClient(config)
-    audit_client = oci.audit.AuditClient(config)
+    identity_client = create_client(oci.identity.IdentityClient, config, signer)
+    blockstorage_client = create_client(oci.core.BlockstorageClient, config, signer)
+    compute_client = create_client(oci.core.ComputeClient, config, signer)
+    audit_client = create_client(oci.audit.AuditClient, config, signer)
 
     compartments, compartment_paths = get_accessible_compartment_scope(
         identity_client,
